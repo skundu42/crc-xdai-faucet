@@ -178,6 +178,12 @@ button:disabled {
   padding: 10px 12px;
 }
 
+.hint.hint-error {
+  background: var(--error-bg);
+  border-color: var(--error-line);
+  color: var(--error-ink);
+}
+
 .micro-copy {
   margin-top: 8px;
   margin-bottom: 0;

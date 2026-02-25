@@ -18,6 +18,8 @@ const TOKEN_ID = BigInt(TOKEN_AVATAR_ADDRESS);
 const RPC_URL = 'https://rpc.aboutcircles.com/';
 const CAP = 10n ** 18n;
 const PRICE = 10n ** 16n;
+const MAX_PAYOUT = CAP; // 1 xDAI
+const MAX_CRC = MAX_PAYOUT * CAP / PRICE; // CRC amount that yields exactly 1 xDAI
 const AUTO_MINT_BUFFER_BPS = 500n; // 5%
 const MIN_AUTO_MINT_BUFFER = parseUnits('0.01', 18);
 
@@ -37,6 +39,7 @@ const recipientInput = document.getElementById('recipient');
 const estimateHintEl = document.getElementById('estimateHint');
 
 let connectedAddress = null;
+let amountExceedsCap = false;
 
 function getClient() {
   return createPublicClient({
@@ -57,7 +60,7 @@ function setStatus() {
     connectionBadgeEl.className = 'connection-badge disconnected';
     connectionBadgeEl.textContent = 'Not connected';
   }
-  claimBtn.disabled = !connectedAddress;
+  claimBtn.disabled = !connectedAddress || amountExceedsCap;
 }
 
 function decodeError(error) {
@@ -71,17 +74,33 @@ function decodeError(error) {
 function updateEstimatedPayout() {
   const raw = crcAmountInput.value.trim();
   if (!raw || raw === '0') {
+    amountExceedsCap = false;
     estimateHintEl.textContent = 'Estimated payout: 0 xDAI';
+    estimateHintEl.classList.remove('hint-error');
+    setStatus();
     return;
   }
 
   try {
     const value = parseUnits(raw, 18);
     const amountOut = value * PRICE / CAP;
-    estimateHintEl.textContent = `Estimated payout: ${formatAmount(amountOut)} xDAI`;
+    amountExceedsCap = value > MAX_CRC || value <= 0n;
+    if (value <= 0n) {
+      estimateHintEl.textContent = 'Amount must be greater than 0';
+      estimateHintEl.classList.add('hint-error');
+    } else if (value > MAX_CRC) {
+      estimateHintEl.textContent = `Exceeds 1 xDAI cap. Max CRC: ${formatAmount(MAX_CRC)}`;
+      estimateHintEl.classList.add('hint-error');
+    } else {
+      estimateHintEl.textContent = `Estimated payout: ${formatAmount(amountOut)} xDAI`;
+      estimateHintEl.classList.remove('hint-error');
+    }
   } catch {
+    amountExceedsCap = false;
     estimateHintEl.textContent = 'Estimated payout: invalid CRC amount';
+    estimateHintEl.classList.remove('hint-error');
   }
+  setStatus();
 }
 
 function formatAmount(amountWei, maxDecimals = 4) {
