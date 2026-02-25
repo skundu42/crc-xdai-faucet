@@ -31,6 +31,10 @@ const hubAbi = parseAbi([
   'function safeTransferFrom(address from, address to, uint256 id, uint256 value, bytes data)',
 ]);
 
+const faucetAbi = parseAbi([
+  'function accountXDAIClaimed(address avatar) view returns (uint256)',
+]);
+
 const connectionBadgeEl = document.getElementById('connectionBadge');
 const resultEl = document.getElementById('result');
 const claimBtn = document.getElementById('claimBtn');
@@ -40,6 +44,10 @@ const estimateHintEl = document.getElementById('estimateHint');
 
 let connectedAddress = null;
 let amountExceedsCap = false;
+let isHuman = null; // null = unknown, true/false after check
+let claimedAmount = 0n; // cumulative xDAI already claimed
+let remainingCap = CAP; // xDAI still claimable
+let preflight = null; // promise for in-flight preflight check
 
 function getClient() {
   return createPublicClient({
@@ -54,13 +62,22 @@ function showResult(type, text) {
 
 function setStatus() {
   if (connectedAddress) {
-    connectionBadgeEl.className = 'connection-badge connected';
-    connectionBadgeEl.textContent = 'Connected';
+    if (isHuman === false) {
+      connectionBadgeEl.className = 'connection-badge disconnected';
+      connectionBadgeEl.textContent = 'Not a Circles human';
+    } else if (remainingCap <= 0n) {
+      connectionBadgeEl.className = 'connection-badge disconnected';
+      connectionBadgeEl.textContent = 'Cap reached';
+    } else {
+      connectionBadgeEl.className = 'connection-badge connected';
+      connectionBadgeEl.textContent = 'Connected';
+    }
   } else {
     connectionBadgeEl.className = 'connection-badge disconnected';
     connectionBadgeEl.textContent = 'Not connected';
   }
-  claimBtn.disabled = !connectedAddress || amountExceedsCap;
+  const eligible = connectedAddress && isHuman === true && remainingCap > 0n;
+  claimBtn.disabled = !eligible || amountExceedsCap;
 }
 
 function decodeError(error) {
@@ -83,16 +100,21 @@ function updateEstimatedPayout() {
 
   try {
     const value = parseUnits(raw, 18);
+    const maxCrcForRemaining = remainingCap * CAP / PRICE;
     const amountOut = value * PRICE / CAP;
-    amountExceedsCap = value > MAX_CRC || value <= 0n;
+    const cappedPayout = amountOut > remainingCap ? remainingCap : amountOut;
+    amountExceedsCap = value > maxCrcForRemaining || value <= 0n;
     if (value <= 0n) {
       estimateHintEl.textContent = 'Amount must be greater than 0';
       estimateHintEl.classList.add('hint-error');
-    } else if (value > MAX_CRC) {
-      estimateHintEl.textContent = `Exceeds 1 xDAI cap. Max CRC: ${formatAmount(MAX_CRC)}`;
+    } else if (remainingCap <= 0n) {
+      estimateHintEl.textContent = 'You have reached the 1 xDAI claim cap.';
+      estimateHintEl.classList.add('hint-error');
+    } else if (value > maxCrcForRemaining) {
+      estimateHintEl.textContent = `Exceeds remaining cap. Max CRC: ${formatAmount(maxCrcForRemaining)} (${formatAmount(remainingCap)} xDAI left)`;
       estimateHintEl.classList.add('hint-error');
     } else {
-      estimateHintEl.textContent = `Estimated payout: ${formatAmount(amountOut)} xDAI`;
+      estimateHintEl.textContent = `Estimated payout: ${formatAmount(cappedPayout)} xDAI`;
       estimateHintEl.classList.remove('hint-error');
     }
   } catch {
@@ -108,6 +130,25 @@ function formatAmount(amountWei, maxDecimals = 4) {
   const [whole, frac = ''] = raw.split('.');
   const trimmed = frac.slice(0, maxDecimals).replace(/0+$/, '');
   return trimmed.length > 0 ? `${whole}.${trimmed}` : whole;
+}
+
+async function runPreflightChecks(address) {
+  const client = getClient();
+  const [human, claimed] = await Promise.all([
+    client.readContract({
+      address: HUB_ADDRESS,
+      abi: hubAbi,
+      functionName: 'isHuman',
+      args: [address],
+    }),
+    client.readContract({
+      address: FAUCET_ADDRESS,
+      abi: faucetAbi,
+      functionName: 'accountXDAIClaimed',
+      args: [address],
+    }),
+  ]);
+  return { human, claimed };
 }
 
 function getAutoMintAmount(shortfall) {
@@ -215,14 +256,38 @@ async function submitClaim() {
 claimBtn.addEventListener('click', submitClaim);
 crcAmountInput.addEventListener('input', updateEstimatedPayout);
 
-onWalletChange((address) => {
+onWalletChange(async (address) => {
   try {
     connectedAddress = address ? getAddress(address) : null;
   } catch {
     connectedAddress = null;
   }
-  setStatus();
 
+  // Reset preflight state
+  isHuman = null;
+  claimedAmount = 0n;
+  remainingCap = CAP;
+  setStatus();
+  updateEstimatedPayout();
+
+  if (!connectedAddress) return;
+
+  try {
+    const check = runPreflightChecks(connectedAddress);
+    preflight = check;
+    const result = await check;
+    // Ignore if wallet changed during the check
+    if (preflight !== check) return;
+    isHuman = result.human;
+    claimedAmount = result.claimed;
+    remainingCap = CAP > claimedAmount ? CAP - claimedAmount : 0n;
+  } catch {
+    // On error, stay permissive — contract will enforce
+    isHuman = true;
+    claimedAmount = 0n;
+    remainingCap = CAP;
+  }
+  setStatus();
   updateEstimatedPayout();
 });
 
