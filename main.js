@@ -18,11 +18,14 @@ const TOKEN_ID = BigInt(TOKEN_AVATAR_ADDRESS);
 const RPC_URL = 'https://rpc.aboutcircles.com/';
 const CAP = 10n ** 18n;
 const PRICE = 10n ** 16n;
+const AUTO_MINT_BUFFER_BPS = 500n; // 5%
+const MIN_AUTO_MINT_BUFFER = parseUnits('0.01', 18);
 
 const hubAbi = parseAbi([
   'function isHuman(address avatar) view returns (bool)',
   'function isTrusted(address truster, address trustee) view returns (bool)',
   'function balanceOf(address account, uint256 id) view returns (uint256)',
+  'function groupMint(address _group, address[] _collateralAvatars, uint256[] _amounts, bytes _data)',
   'function safeTransferFrom(address from, address to, uint256 id, uint256 value, bytes data)',
 ]);
 
@@ -88,6 +91,12 @@ function formatAmount(amountWei, maxDecimals = 4) {
   return trimmed.length > 0 ? `${whole}.${trimmed}` : whole;
 }
 
+function getAutoMintAmount(shortfall) {
+  const percentBuffer = shortfall * AUTO_MINT_BUFFER_BPS / 10_000n;
+  const buffer = percentBuffer > MIN_AUTO_MINT_BUFFER ? percentBuffer : MIN_AUTO_MINT_BUFFER;
+  return shortfall + buffer;
+}
+
 async function submitClaim() {
   if (!connectedAddress) {
     showResult('error', 'Connect a wallet in the host app first.');
@@ -141,27 +150,39 @@ async function submitClaim() {
       return;
     }
 
+    const transactions = [];
+    let usedAutoMint = false;
+
     if (balance < value) {
+      const shortfall = value - balance;
+      const mintAmount = getAutoMintAmount(shortfall);
+      usedAutoMint = true;
+
+      const groupMintData = encodeFunctionData({
+        abi: hubAbi,
+        functionName: 'groupMint',
+        args: [TOKEN_AVATAR_ADDRESS, [connectedAddress], [mintAmount], '0x'],
+      });
+      transactions.push({ to: HUB_ADDRESS, data: groupMintData, value: '0' });
+
       showResult(
-        'error',
-        `Insufficient CRC balance for this token. Available: ${formatAmount(balance)} CRC, requested: ${crcAmountRaw} CRC.`
+        'pending',
+        `Low gCRC balance detected. Minting ${formatAmount(mintAmount)} gCRC first, then sending to faucet...`
       );
-      return;
     }
 
-    const data = encodeFunctionData({
+    const transferData = encodeFunctionData({
       abi: hubAbi,
       functionName: 'safeTransferFrom',
       args: [connectedAddress, FAUCET_ADDRESS, TOKEN_ID, value, recipientData],
     });
+    transactions.push({ to: HUB_ADDRESS, data: transferData, value: '0' });
 
-    const hashes = await sendTransactions([
-      { to: HUB_ADDRESS, data, value: '0' },
-    ]);
+    const hashes = await sendTransactions(transactions);
 
     showResult(
       'success',
-      `Claim transaction sent:<br>${hashes
+      `${usedAutoMint ? 'Mint + claim transactions sent:' : 'Claim transaction sent:'}<br>${hashes
         .map((hash) => `<a href="https://gnosisscan.io/tx/${hash}" target="_blank">${hash}</a>`)
         .join('<br>')}`
     );
