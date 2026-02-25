@@ -167,36 +167,6 @@ button:disabled {
   cursor: not-allowed;
 }
 
-.stats {
-  margin-top: 12px;
-  border: 1px solid var(--line-soft);
-  border-radius: 12px;
-  overflow: hidden;
-}
-
-.stat-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  align-items: center;
-  padding: 10px 12px;
-  font-size: 13px;
-  background: #ffffff;
-}
-
-.stat-row:nth-child(odd) {
-  background: #f9fbff;
-}
-
-.stat-row span {
-  color: var(--muted);
-}
-
-.stat-row code {
-  text-align: right;
-  word-break: break-all;
-}
-
 .hint,
 .owner-note {
   margin-top: 10px;
@@ -271,12 +241,4 @@ button:disabled {
     flex-direction: column;
   }
 
-  .stat-row {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .stat-row code {
-    text-align: left;
-  }
 }

@@ -19,10 +19,6 @@ const RPC_URL = 'https://rpc.aboutcircles.com/';
 const CAP = 10n ** 18n;
 const PRICE = 10n ** 16n;
 
-const faucetAbi = parseAbi([
-  'function accountXDAIClaimed(address avatar) view returns (uint256)',
-]);
-
 const hubAbi = parseAbi([
   'function isHuman(address avatar) view returns (bool)',
   'function isTrusted(address truster, address trustee) view returns (bool)',
@@ -32,20 +28,12 @@ const hubAbi = parseAbi([
 
 const connectionBadgeEl = document.getElementById('connectionBadge');
 const resultEl = document.getElementById('result');
-const refreshBtn = document.getElementById('refreshBtn');
 const claimBtn = document.getElementById('claimBtn');
 const crcAmountInput = document.getElementById('crcAmount');
 const recipientInput = document.getElementById('recipient');
-const tokenAvatarValueEl = document.getElementById('tokenAvatarValue');
-
-const faucetBalanceValueEl = document.getElementById('faucetBalanceValue');
-const claimedValueEl = document.getElementById('claimedValue');
-const remainingValueEl = document.getElementById('remainingValue');
-const crcBalanceValueEl = document.getElementById('crcBalanceValue');
 const estimateHintEl = document.getElementById('estimateHint');
 
 let connectedAddress = null;
-tokenAvatarValueEl.textContent = TOKEN_AVATAR_ADDRESS;
 
 function getClient() {
   return createPublicClient({
@@ -66,7 +54,6 @@ function setStatus() {
     connectionBadgeEl.className = 'connection-badge disconnected';
     connectionBadgeEl.textContent = 'Not connected';
   }
-  refreshBtn.disabled = !connectedAddress;
   claimBtn.disabled = !connectedAddress;
 }
 
@@ -99,65 +86,6 @@ function formatAmount(amountWei, maxDecimals = 4) {
   const [whole, frac = ''] = raw.split('.');
   const trimmed = frac.slice(0, maxDecimals).replace(/0+$/, '');
   return trimmed.length > 0 ? `${whole}.${trimmed}` : whole;
-}
-
-async function refreshState() {
-  refreshBtn.disabled = true;
-  showResult('pending', 'Reading onchain status...');
-
-  if (!connectedAddress) {
-    try {
-      const client = getClient();
-      const faucetBalance = await client.getBalance({ address: FAUCET_ADDRESS });
-      faucetBalanceValueEl.textContent = `${formatAmount(faucetBalance)} xDAI`;
-    } catch (error) {
-      faucetBalanceValueEl.textContent = '-';
-      showResult('error', `Refresh failed: ${decodeError(error)}`);
-      refreshBtn.disabled = true;
-      return;
-    }
-
-    claimedValueEl.textContent = '-';
-    remainingValueEl.textContent = '-';
-    crcBalanceValueEl.textContent = '-';
-    showResult('pending', 'Connect your wallet in the host app to load your claim status.');
-    refreshBtn.disabled = true;
-    return;
-  }
-
-  try {
-    const client = getClient();
-
-    const [faucetBalance, claimed] = await Promise.all([
-      client.getBalance({ address: FAUCET_ADDRESS }),
-      client.readContract({
-        address: FAUCET_ADDRESS,
-        abi: faucetAbi,
-        functionName: 'accountXDAIClaimed',
-        args: [connectedAddress],
-      }),
-    ]);
-
-    faucetBalanceValueEl.textContent = `${formatAmount(faucetBalance)} xDAI`;
-    claimedValueEl.textContent = `${formatAmount(claimed)} xDAI`;
-    const remaining = claimed >= CAP ? 0n : CAP - claimed;
-    remainingValueEl.textContent = `${formatAmount(remaining)} xDAI`;
-
-    const balance = await client.readContract({
-      address: HUB_ADDRESS,
-      abi: hubAbi,
-      functionName: 'balanceOf',
-      args: [connectedAddress, TOKEN_ID],
-    });
-    crcBalanceValueEl.textContent = `${formatAmount(balance)} CRC`;
-
-    showResult('success', 'Status refreshed.');
-  } catch (error) {
-    faucetBalanceValueEl.textContent = '-';
-    showResult('error', `Refresh failed: ${decodeError(error)}`);
-  } finally {
-    refreshBtn.disabled = !connectedAddress;
-  }
 }
 
 async function submitClaim() {
@@ -237,8 +165,6 @@ async function submitClaim() {
         .map((hash) => `<a href="https://gnosisscan.io/tx/${hash}" target="_blank">${hash}</a>`)
         .join('<br>')}`
     );
-
-    await refreshState();
   } catch (error) {
     showResult('error', `Claim failed: ${decodeError(error)}`);
   } finally {
@@ -246,7 +172,6 @@ async function submitClaim() {
   }
 }
 
-refreshBtn.addEventListener('click', refreshState);
 claimBtn.addEventListener('click', submitClaim);
 crcAmountInput.addEventListener('input', updateEstimatedPayout);
 
@@ -259,8 +184,7 @@ onWalletChange((address) => {
   setStatus();
 
   updateEstimatedPayout();
-  refreshState();
 });
 
+setStatus();
 updateEstimatedPayout();
-refreshState();
