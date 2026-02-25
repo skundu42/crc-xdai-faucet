@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Faucet xDAI Mini App</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main class="app-shell">
+    <section class="card">
+      <div class="title-row">
+        <h1>Claim xDAI</h1>
+        <span class="connection-badge disconnected" id="connectionBadge">Not connected</span>
+      </div>
+      <p class="subtitle">Send gCRC to the faucet and receive xDAI.</p>
+
+      <div class="hint">
+        Accepted CRC token avatar (Gnosis Group):
+        <code id="tokenAvatarValue">0xc19bc204eb1c1d5b3fe500e5e5dfabab625f286c</code>
+      </div>
+
+      <button id="refreshBtn" disabled>Refresh</button>
+
+      <div class="stats">
+        <div class="stat-row"><span>Faucet Balance</span><code id="faucetBalanceValue">-</code></div>
+        <div class="stat-row"><span>Your Claimed xDAI</span><code id="claimedValue">-</code></div>
+        <div class="stat-row"><span>Your Remaining Cap</span><code id="remainingValue">-</code></div>
+        <div class="stat-row"><span>Gnosis Group CRC Balance (gCRC)</span><code id="crcBalanceValue">-</code></div>
+      </div>
+
+      <h2>Claim xDAI</h2>
+
+      <div class="field">
+        <label for="crcAmount">CRC Amount</label>
+        <input id="crcAmount" type="text" value="10" placeholder="e.g. 10">
+      </div>
+
+      <div class="field">
+        <label for="recipient">Recipient (optional, defaults to connected wallet)</label>
+        <input id="recipient" type="text" placeholder="0x...">
+      </div>
+      <div class="hint" id="estimateHint">Estimated payout: -</div>
+      <button id="claimBtn" disabled>Send CRC and Claim xDAI</button>
+
+      <div class="result" id="result"></div>
+    </section>
+  </main>
+
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

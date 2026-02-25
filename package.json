@@ -1,0 +1,18 @@
+{
+  "name": "faucet-xdai-standalone",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5182",
+    "build": "vite build",
+    "preview": "vite preview --port 5182"
+  },
+  "dependencies": {
+    "@aboutcircles/miniapp-sdk": "^0.1.23",
+    "viem": "^2.46.3"
+  },
+  "devDependencies": {
+    "vite": "^6.4.1"
+  }
+}
